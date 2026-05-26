@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VR Space Shooter</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/aframe/1.4.2/aframe.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; }
+
+    #hud {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 28px;
+      background: linear-gradient(180deg, rgba(0,0,20,0.85) 0%, transparent 100%);
+      color: #fff;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 22px;
+      font-weight: bold;
+      z-index: 9999;
+      pointer-events: none;
+      letter-spacing: 1px;
+    }
+    .hud-box {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px;
+      padding: 8px 20px;
+    }
+    #score-val { color: #00ffcc; }
+    #timer-val { color: #ff6644; }
+    #hits-val  { color: #ffdd00; }
+
+    #overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,20,0.92);
+      color: white;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      z-index: 99999;
+      text-align: center;
+      gap: 18px;
+    }
+    #overlay.show { display: flex; }
+    #overlay h1 { font-size: 52px; color: #ff6644; text-shadow: 0 0 30px #ff4400; }
+    #overlay .final { font-size: 28px; color: #00ffcc; }
+    #overlay .sub  { font-size: 18px; color: #aaa; }
+    #overlay button {
+      margin-top: 10px;
+      padding: 14px 40px;
+      font-size: 22px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #ff6644, #ff2266);
+      color: white;
+      cursor: pointer;
+      box-shadow: 0 0 20px rgba(255,80,50,0.6);
+      transition: transform 0.15s;
+    }
+    #overlay button:hover { transform: scale(1.06); }
+
+    #start-screen {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,20,0.95);
+      color: white;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      z-index: 99999;
+      text-align: center;
+      gap: 16px;
+    }
+    #start-screen h1 { font-size: 48px; color: #00ffcc; text-shadow: 0 0 30px #00ffcc88; }
+    #start-screen p  { font-size: 18px; color: #ccc; max-width: 480px; line-height: 1.6; }
+    #start-screen .tip { font-size: 15px; color: #888; }
+    #start-screen button {
+      padding: 14px 48px;
+      font-size: 24px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #00ccff, #0044ff);
+      color: white;
+      cursor: pointer;
+      box-shadow: 0 0 25px rgba(0,150,255,0.5);
+      transition: transform 0.15s;
+    }
+    #start-screen button:hover { transform: scale(1.06); }
+  </style>
+</head>
+<body>
+
+<!-- HUD -->
+<div id="hud">
+  <div class="hud-box">⭐ Puntos: <span id="score-val">0</span></div>
+  <div class="hud-box">⏱ Tiempo: <span id="timer-val">60</span>s</div>
+  <div class="hud-box">🎯 Blancos: <span id="hits-val">0</span>/20</div>
+</div>
+
+<!-- Pantalla inicio -->
+<div id="start-screen">
+  <h1>🚀 VR Space Shooter</h1>
+  <p>Apunta con tu mirada a los blancos flotantes y mantén el cursor sobre ellos para dispararles.<br>¡Elimina el mayor número posible en 60 segundos!</p>
+  <p class="tip">💡 En móvil: inserta tu teléfono en unas Google Cardboard y presiona el botón lateral para disparar.<br>En PC: mueve el mouse y haz clic para disparar.</p>
+  <button onclick="startGame()">▶ INICIAR JUEGO</button>
+</div>
+
+<!-- Game Over -->
+<div id="overlay">
+  <h1>🎮 GAME OVER</h1>
+  <div class="final">Puntuación Final: <span id="final-score">0</span></div>
+  <div class="sub">Blancos eliminados: <span id="final-hits">0</span></div>
+  <div class="sub" id="rank-msg"></div>
+  <button onclick="location.reload()">🔄 Jugar de Nuevo</button>
+</div>
+
+<!-- ESCENA VR -->
+<a-scene id="main-scene" vr-mode-ui="enabled: true" renderer="antialias: true">
+
+  <!-- Cielo espacial -->
+  <a-sky color="#020215"></a-sky>
+
+  <!-- Suelo -->
+  <a-plane position="0 -4 0" rotation="-90 0 0"
+           width="120" height="120"
+           material="color: #050525; metalness: 0.8; roughness: 0.2"
+           shadow="receive: true">
+  </a-plane>
+
+  <!-- Estrellas de fondo -->
+  <a-entity id="stars"></a-entity>
+
+  <!-- Nebulosa decorativa -->
+  <a-sphere position="-30 10 -50" radius="20"
+            material="color: #220044; opacity: 0.15; transparent: true; side: back; shader: flat">
+  </a-sphere>
+  <a-sphere position="30 -5 -60" radius="25"
+            material="color: #001133; opacity: 0.2; transparent: true; side: back; shader: flat">
+  </a-sphere>
+
+  <!-- Plataforma del jugador -->
+  <a-cylinder position="0 -3.5 0" radius="2" height="0.3"
+              material="color: #112244; metalness: 0.9; roughness: 0.1">
+  </a-cylinder>
+
+  <!-- Contenedor de blancos -->
+  <a-entity id="targets-container"></a-entity>
+
+  <!-- CÁMARA con cursor de mira -->
+  <a-entity id="player" camera look-controls wasd-controls position="0 0 0">
+    <a-cursor
+      id="cursor"
+      fuse="true"
+      fuse-timeout="1200"
+      color="#00ffcc"
+      opacity="0.9"
+      geometry="primitive: ring; radiusInner: 0.018; radiusOuter: 0.028"
+      material="color: #00ffcc; shader: flat"
+      position="0 0 -1"
+      animation__fusing="property: scale; startEvents: fusing; from: 1 1 1; to: 0.1 0.1 0.1; dur: 1200; easing: easeInQuad"
+      animation__click="property: scale; startEvents: click; from: 0.1 0.1 0.1; to: 1 1 1; dur: 200"
+      raycaster="objects: .target">
+    </a-cursor>
+  </a-entity>
+
+  <!-- Luces -->
+  <a-light type="ambient" intensity="0.4" color="#6688aa"></a-light>
+  <a-light type="point" intensity="1.5" color="#4488ff" position="0 8 -10"></a-light>
+  <a-light type="point" intensity="0.8" color="#ff4488" position="-10 5 -20"></a-light>
+
+</a-scene>
+
+<script>
+  // ─── ESTADO DEL JUEGO ────────────────────────────────────────────
+  let score    = 0;
+  let hits     = 0;
+  let timeLeft = 60;
+  let gameRunning = false;
+  let timerID  = null;
+  const MAX_TARGETS = 12;
+
+  const COLORS = [
+    { body:'#ff3333', emit:'#ff0000' },
+    { body:'#33ff66', emit:'#00ff44' },
+    { body:'#3366ff', emit:'#0044ff' },
+    { body:'#ffdd00', emit:'#ffaa00' },
+    { body:'#ff33ff', emit:'#cc00cc' },
+    { body:'#00ffff', emit:'#00cccc' },
+    { body:'#ff8800', emit:'#ff5500' },
+    { body:'#ffffff', emit:'#aaaaff' },
+  ];
+
+  const PRIMITIVES = ['sphere','dodecahedron','octahedron','tetrahedron'];
+
+  // ─── ESTRELLAS ──────────────────────────────────────────────────
+  function createStars() {
+    const container = document.getElementById('stars');
+    for (let i = 0; i < 300; i++) {
+      const star = document.createElement('a-sphere');
+      const theta = Math.random() * Math.PI * 2;
+      const phi   = Math.random() * Math.PI;
+      const r     = 80 + Math.random() * 40;
+      star.setAttribute('position', {
+        x: r * Math.sin(phi) * Math.cos(theta),
+        y: r * Math.cos(phi),
+        z: r * Math.sin(phi) * Math.sin(theta)
+      });
+      const s = 0.05 + Math.random() * 0.2;
+      star.setAttribute('radius', s);
+      const b = Math.floor(180 + Math.random() * 75);
+      star.setAttribute('material', `color: rgb(${b},${b},255); shader: flat; opacity: ${0.4 + Math.random()*0.6}`);
+      container.appendChild(star);
+    }
+  }
+
+  // ─── CREAR BLANCO ───────────────────────────────────────────────
+  function spawnTarget() {
+    if (!gameRunning) return;
+    const container = document.getElementById('targets-container');
+    if (container.childElementCount >= MAX_TARGETS) return;
+
+    const target = document.createElement('a-entity');
+    const color  = COLORS[Math.floor(Math.random() * COLORS.length)];
+    const prim   = PRIMITIVES[Math.floor(Math.random() * PRIMITIVES.length)];
+    const size   = 0.35 + Math.random() * 0.55;
+
+    const x = (Math.random() - 0.5) * 30;
+    const y = -1 + Math.random() * 7;
+    const z = -(8 + Math.random() * 25);
+
+    target.setAttribute('geometry', `primitive: ${prim}; radius: ${size}`);
+    target.setAttribute('material', `color: ${color.body}; emissive: ${color.emit}; emissiveIntensity: 0.35; metalness: 0.4; roughness: 0.5`);
+    target.setAttribute('position', { x, y, z });
+    target.classList.add('target');
+
+    // Rotación continua
+    const rotSpeed = 400 + Math.random() * 1200;
+    target.setAttribute('animation__rot',
+      `property: rotation; to: 0 360 0; loop: true; dur: ${rotSpeed}; easing: linear`);
+
+    // Flotación vertical
+    const floatDur = 1800 + Math.random() * 2500;
+    target.setAttribute('animation__float',
+      `property: position; from: ${x} ${y} ${z}; to: ${x} ${y + 1.2} ${z};
+       dir: alternate; loop: true; dur: ${floatDur}; easing: easeInOutSine`);
+
+    // Movimiento lateral suave
+    const lx = x + (Math.random()-0.5)*6;
+    const lateralDur = 4000 + Math.random() * 4000;
+    target.setAttribute('animation__lateral',
+      `property: position; to: ${lx} ${y} ${z};
+       dir: alternate; loop: true; dur: ${lateralDur}; easing: easeInOutSine`);
+
+    // Evento al disparar
+    target.addEventListener('click', () => onHit(target, color));
+
+    container.appendChild(target);
+  }
+
+  // ─── IMPACTO ────────────────────────────────────────────────────
+  function onHit(target, color) {
+    if (!gameRunning) return;
+
+    score += 10;
+    hits  += 1;
+    document.getElementById('score-val').textContent = score;
+    document.getElementById('hits-val').textContent  = hits;
+
+    // Flash blanco
+    target.setAttribute('material',
+      'color: #ffffff; emissive: #ffffff; emissiveIntensity: 3; metalness: 0; roughness: 1');
+
+    // Expansión y desvanecimiento
+    target.setAttribute('animation__hit',
+      'property: scale; from: 1 1 1; to: 2 2 2; dur: 300; easing: easeOutQuad');
+
+    setTimeout(() => {
+      target.remove();
+      setTimeout(spawnTarget, 400);
+    }, 280);
+  }
+
+  // ─── TEMPORIZADOR ───────────────────────────────────────────────
+  function startTimer() {
+    timerID = setInterval(() => {
+      timeLeft--;
+      document.getElementById('timer-val').textContent = timeLeft;
+
+      if (timeLeft <= 10) {
+        document.getElementById('timer-val').style.color = '#ff2222';
+      }
+
+      if (timeLeft <= 0) {
+        endGame();
+      }
+    }, 1000);
+  }
+
+  // ─── INICIO ─────────────────────────────────────────────────────
+  function startGame() {
+    document.getElementById('start-screen').style.display = 'none';
+    gameRunning = true;
+    createStars();
+
+    // Spawn inicial escalonado
+    for (let i = 0; i < MAX_TARGETS; i++) {
+      setTimeout(spawnTarget, i * 180);
+    }
+    startTimer();
+  }
+
+  // ─── FIN DE JUEGO ───────────────────────────────────────────────
+  function endGame() {
+    gameRunning = false;
+    clearInterval(timerID);
+
+    // Limpiar blancos
+    const c = document.getElementById('targets-container');
+    while (c.firstChild) c.removeChild(c.firstChild);
+
+    // Rango
+    let rank = '';
+    if      (score >= 200) rank = '🏆 ¡Maestro del Espacio!';
+    else if (score >= 120) rank = '⭐ Tirador Experto';
+    else if (score >= 60)  rank = '👍 Buen Comienzo';
+    else                   rank = '🎯 Sigue Practicando';
+
+    document.getElementById('final-score').textContent = score;
+    document.getElementById('final-hits').textContent  = hits;
+    document.getElementById('rank-msg').textContent    = rank;
+    document.getElementById('overlay').classList.add('show');
+  }
+
+  // Exponer startGame al botón
+  window.startGame = startGame;
+</script>
+</body>
+</html>
